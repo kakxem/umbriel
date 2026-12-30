@@ -502,18 +502,25 @@ namespace umbriel {
       target = gap->group->insertDynamicWorkspace(gap->row);
       place = {.workspace = target, .column = 0};
     }
+    const Workspace* origin = view.workspace();
+    const bool changesWorkspace = target != nullptr && target != origin;
+    const bool silent = changesWorkspace && !config().overview.followWindowOnDrop;
+    // An empty dynamic workspace can disappear during the move. Keep its output for refocusing.
+    DesktopOutput* sourceOutput = silent && origin != nullptr && origin->active() && origin->group() != nullptr
+        ? origin->group()->output()
+        : nullptr;
     if (target != nullptr && target->layoutMode() == LayoutMode::Stacking && view.placement().tiled()) {
       view.placement().floatForStacking();
     }
+    bool shouldFocusDroppedView = false;
     if (target != nullptr && view.placement().tiled()) {
-      if (applyDrop(view, *target, place, source.width ? &*source.width : nullptr, animate)) {
-        m_focus.focusView(&view, FocusReason::DragDrop);
-      }
+      shouldFocusDroppedView = applyDrop(view, *target, place, source.width ? &*source.width : nullptr, animate);
     } else if (target != nullptr && m_stage.on(target) != nullptr) {
       if (gap) {
         insertInto(view, *target, released, animate);
+        shouldFocusDroppedView = true;
       } else {
-        placeFloating(view, *target, released, animate);
+        shouldFocusDroppedView = placeFloating(view, *target, released, animate) && changesWorkspace;
       }
     } else if (source.workspace != nullptr && view.placement().tiled() && source.column >= 0) {
       // Cancelled or dropped on nothing: put the tile back where it came from.
@@ -526,8 +533,14 @@ namespace umbriel {
     } else if (animate && view.placement().floating() && view.workspace() != nullptr) {
       putBack(view, released);
     }
+    if (shouldFocusDroppedView && !silent) {
+      m_focus.focusView(&view, FocusReason::DragDrop);
+    }
     if (!m_tabGroup.tabs.empty()) {
       landTabGroup(view, std::exchange(m_tabGroup, {}), /*closing=*/false);
+    }
+    if (sourceOutput != nullptr) {
+      m_focus.refocus(sourceOutput);
     }
     if (Workspace* landed = view.workspace()) {
       restoreColumnHeights(*landed, view, source.heights, animate);
@@ -559,14 +572,13 @@ namespace umbriel {
       }
       target.projection().sync(&view);
     }
-    m_focus.focusView(&view, FocusReason::DragDrop);
   }
 
-  void CardDrag::placeFloating(View& view, Workspace& target, const wlr_fbox& released, bool animate) {
+  bool CardDrag::placeFloating(View& view, Workspace& target, const wlr_fbox& released, bool animate) {
     const OutputPresentation& output = *m_stage.on(&target);
     const auto metrics = output.metrics(m_stage.zoom().scale());
     if (!metrics) {
-      return;
+      return false;
     }
     // Map the card origin back out of the thumbnail.
     const wlr_box box = roundedPreviewBox(released);
@@ -590,6 +602,7 @@ namespace umbriel {
     }
     // Cards are laid out from the presented box, which setPosition does not refresh.
     target.projection().sync(&view);
+    return view.workspace() == &target;
   }
 
   void CardDrag::putBack(View& view, const wlr_fbox& released) const {

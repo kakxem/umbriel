@@ -32,6 +32,7 @@ namespace umbriel {
     std::string shortcutKeys = "1234567890";
     // Enable right-button drag navigation in the overview.
     bool rightButtonPan = false;
+    bool followWindowOnDrop = true;
     struct Spread {
       bool allWorkspaces = true;
       bool allOutputs = true;

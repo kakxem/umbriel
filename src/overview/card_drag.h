@@ -123,7 +123,7 @@ namespace umbriel {
 
     // The parts of end(): each moves the released window, `released` being the card's box when it was let go.
     void insertInto(View& view, Workspace& target, const wlr_fbox& released, bool animate);
-    void placeFloating(View& view, Workspace& target, const wlr_fbox& released, bool animate);
+    bool placeFloating(View& view, Workspace& target, const wlr_fbox& released, bool animate);
     void putBack(View& view, const wlr_fbox& released) const;
     void animateFromRelease(View& view, const wlr_fbox& released) const;
     // Where the released card's box sits on the desktop of `workspace`.

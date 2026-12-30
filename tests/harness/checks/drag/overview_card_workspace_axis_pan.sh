@@ -87,9 +87,31 @@ if [[ $dropped != "$ws2" ]]; then
   exit 1
 fi
 
-if [[ $focused != true ]]; then
-  echo "the drop did not keep keyboard focus on the moved window: $windows"
+if [[ $focused != true || $(active_workspace) != 2 ]]; then
+  echo "the default drop did not activate workspace 2 and focus the moved window: $windows"
   exit 1
 fi
 
-echo "GREEN: finger travel during a held card drag panned the filmstrip (drop on $dropped) without stepping the workspace"
+# With following disabled, move a second card from workspace 2 to 3 and leave the first one focused.
+"$UMBRIEL" msg overview-close > /dev/null
+"$UMBRIEL" settle
+"$UMBRIEL" config set overview.follow_window_on_drop false
+spawn_client 2
+await_window card-wsaxis-2
+"$UMBRIEL" settle
+window_by_title card-wsaxis-2 | jq -e '.focused' > /dev/null
+press_x=$(window_by_title card-wsaxis-2 | jq -r '320 + (.x + .w / 2) / 2 | round')
+"$UMBRIEL" msg overview-open > /dev/null
+"$UMBRIEL" settle
+"$UMBRIEL_POINTER_CLIENT" "$OUTPUT_W" "$OUTPUT_H" move "$press_x" 360 press "$BTN_LEFT" \
+  move "$press_x" 470 move 640 640 release "$BTN_LEFT"
+"$UMBRIEL" settle
+
+ws3=$("$UMBRIEL" workspaces --json | jq -er '.[] | select(.index == 3) | .id')
+if [[ $(window_by_title card-wsaxis-2 | jq -r '.workspace') != "$ws3" || $(active_workspace) != 2 ]] ||
+  ! window_by_title card-wsaxis-1 | jq -e '.focused' > /dev/null; then
+  echo "expected the second card on workspace 3 and focus on the first card on workspace 2: $("$UMBRIEL" windows --json)"
+  exit 1
+fi
+
+echo "the pan kept the workspace active until release and only the default drop followed the card"
